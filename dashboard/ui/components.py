@@ -6,7 +6,13 @@ All user or model text passes through esc() before it reaches HTML.
 import streamlit as st
 
 from .icons import icon
+from .i18n import t
 from .labels import TONE_ICON, esc
+
+
+def lang_is_en():
+    from .i18n import lang
+    return lang() == "en"
 
 
 def render(markup):
@@ -48,14 +54,14 @@ def chip(text, tone="neutral", icon_name=None, show_icon=True):
 def live_chip(live, reading_time_text, dark=False):
     cls = "dark" if dark else "neutral"
     if live:
-        return f'<span class="sf-chip {cls}"><span class="sf-live-dot"></span>Live · updates every 5 s</span>'
-    return f'<span class="sf-chip {cls}">{icon("clock", 14, 2.1)}Reading at {esc(reading_time_text)}</span>'
+        return f'<span class="sf-chip {cls}"><span class="sf-live-dot"></span>' + esc(t("Live · updates every 5 s")) + '</span>'
+    return f'<span class="sf-chip {cls}">{icon("clock", 14, 2.1)}{esc(t("Reading at {time}", time=reading_time_text))}</span>'
 
 
 def sparkline(values, width=240, height=34, pad=4):
     vals = [float(v) for v in values if v is not None]
     if len(vals) < 2:
-        return '<div class="sf-spark-empty">Collecting readings…</div>'
+        return f'<div class="sf-spark-empty">{esc(t("Collecting readings…"))}</div>'
     lo, hi = min(vals), max(vals)
     span = (hi - lo) or 1.0
     step = (width - 2 * pad) / (len(vals) - 1)

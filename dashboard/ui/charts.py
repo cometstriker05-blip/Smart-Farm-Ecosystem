@@ -8,7 +8,10 @@ the latest point only, and reference lines labelled in text ink.
 import altair as alt
 import pandas as pd
 
-FONT = "Anek Latin"
+from . import i18n
+from .i18n import t
+
+FONT = "Anek Latin, Anek Tamil, Anek Devanagari, sans-serif"
 INK = "#102A1E"
 INK_2 = "#4F6357"
 GRID = "#E6ECE2"
@@ -43,13 +46,13 @@ def _style(chart, height):
 def _gap_text(delta):
     hours = delta.total_seconds() / 3600
     if hours < 48:
-        return f"{hours:.0f} h gap"
-    return f"{hours / 24:.0f} d gap"
+        return t("{n} h gap", n=f"{hours:.0f}")
+    return t("{n} d gap", n=f"{hours / 24:.0f}")
 
 
 def _clock(moment, with_day):
-    text = moment.strftime("%I:%M %p").lstrip("0").lower()
-    return f"{moment.day} {moment.strftime('%b')} {text}" if with_day else text
+    text = i18n.clock(moment)
+    return f"{moment.day} {i18n.month(moment, short=True)} {text}" if with_day else text
 
 
 def trend(df, field, label, unit, decimals=1, band=None, rules=(), y_domain=None,
@@ -135,7 +138,8 @@ def trend(df, field, label, unit, decimals=1, band=None, rules=(), y_domain=None
                           .encode(x=x, y=y))
 
     tooltip = [
-        alt.Tooltip("ts:T", title="Time", format="%d %b %Y, %I:%M:%S %p"),
+        alt.Tooltip("ts:T", title=t("Time"),
+                    format="%d %b %Y, %I:%M:%S %p" if i18n.lang() == "en" else "%d/%m/%Y, %H:%M:%S"),
         alt.Tooltip(f"{field}:Q", title=f"{label} ({unit})", format=fmt),
     ]
     layers.append(base.mark_point(size=420, opacity=0).encode(y=y, tooltip=tooltip).add_params(hover))
@@ -163,7 +167,7 @@ def ranked_bars(frame, category, value, value_title, height_per=34):
     x = alt.X(f"{value}:Q", title=None, axis=None, scale=alt.Scale(nice=False, zero=True,
               domain=[0, max(1, float(frame[value].max()) * 1.18)]))
     base = alt.Chart(frame).encode(y=y, x=x, tooltip=[
-        alt.Tooltip(f"{category}:N", title="Finding"), alt.Tooltip(f"{value}:Q", title=value_title)])
+        alt.Tooltip(f"{category}:N", title=t("Finding")), alt.Tooltip(f"{value}:Q", title=value_title)])
     bars = base.mark_bar(color=DATA, size=18, cornerRadiusEnd=4)
     text = base.mark_text(align="left", dx=7, color=INK, fontSize=12.5, fontWeight=700).encode(text=f"{value}:Q")
     return _style(alt.layer(bars, text), max(120, rows * height_per))

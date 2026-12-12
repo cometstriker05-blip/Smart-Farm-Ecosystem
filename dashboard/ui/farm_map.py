@@ -4,6 +4,9 @@ Each zone's colour comes from running that crop's rules against the latest
 sensor reading (see farm_core.evaluate_zones). The layout is illustrative.
 """
 
+import unicodedata
+
+from .i18n import crop_name, t
 from .labels import CROP_NAMES, TONE_LABEL, esc
 
 # Several shades per tone so neighbouring plots read as separate fields.
@@ -77,17 +80,29 @@ def _defs():
     )
 
 
+def _text_width(text, size, bold=False):
+    """Rough rendered width in px. Tamil and Devanagari letters run wider than
+    Latin ones; combining marks (which stack on a letter) take no width."""
+    width = 0.0
+    for ch in text:
+        if unicodedata.category(ch) == "Mn":
+            continue
+        width += (0.78 if ord(ch) > 0x900 else 0.56) * size
+    return width * (1.06 if bold else 1.0)
+
+
 def _tag(x, y, crop_label, status_label, tone, selected):
-    crop_w = len(crop_label) * 7.6
-    status_w = len(status_label) * 6.5
-    width = 30 + crop_w + 12 + status_w + 14
+    crop_w = _text_width(crop_label, 13, bold=True)
+    status_w = _text_width(status_label, 12)
+    width = 30 + crop_w + 10 + status_w + 14
     bg, ink, sub = ("#0C3324", "#F4FAF5", "#B9D4C2") if selected else ("#FFFFFF", "#102A1E", "#4F6357")
     return (
         f'<g class="sf-zone-tag" transform="translate({x},{y})" filter="url(#sfLift)">'
         f'<rect width="{width:.0f}" height="28" rx="14" fill="{bg}" fill-opacity="{1 if selected else .94}"/>'
         f'<rect x="11" y="9" width="10" height="10" rx="3" fill="{SWATCH[tone]}" stroke="{bg}" stroke-width="1.5"/>'
-        f'<text x="29" y="18.6" font-size="13" font-weight="700" fill="{ink}">{esc(crop_label)}</text>'
-        f'<text x="{29 + crop_w + 10:.0f}" y="18.6" font-size="12" font-weight="500" fill="{sub}">{esc(status_label)}</text>'
+        # One text run, so the status always starts after the crop name, whatever its real width.
+        f'<text x="29" y="18.6" font-size="13" font-weight="700" fill="{ink}">{esc(crop_label)}'
+        f'<tspan dx="8" font-size="12" font-weight="500" fill="{sub}">{esc(status_label)}</tspan></text>'
         "</g>"
     )
 
@@ -96,9 +111,10 @@ def render_map(zones, selected):
     """zones: {crop: {"tone": good|warn|crit, "messages": [..]}}; selected: crop key."""
     parts = [
         '<svg class="sf-map" viewBox="0 0 720 420" role="img" aria-labelledby="sfMapT sfMapD">',
-        '<title id="sfMapT">Field overview</title>',
+        f'<title id="sfMapT">{esc(t("Field overview"))}</title>',
         '<desc id="sfMapD">' + esc(" ".join(
-            f"{CROP_NAMES.get(c, c)} zone: {TONE_LABEL[z['tone']]}." for c, z in zones.items())) + "</desc>",
+            t("{crop} zone: {status}.", crop=crop_name(CROP_NAMES.get(c, c)), status=t(TONE_LABEL[z["tone"]]))
+            for c, z in zones.items())) + "</desc>",
         _defs(),
         '<rect width="720" height="420" fill="#D9E5C6"/><rect width="720" height="420" fill="url(#sfGround)"/>',
     ]
@@ -118,11 +134,11 @@ def render_map(zones, selected):
     for crop, geo in ZONES.items():
         zone = zones.get(crop, {"tone": "good", "messages": []})
         tone = zone["tone"]
-        name = CROP_NAMES.get(crop, crop.title())
+        name = crop_name(CROP_NAMES.get(crop, crop.title()))
         note = zone["messages"][0] if zone.get("messages") else ""
         for i, points in enumerate(geo["plots"]):
             fill = FILLS[tone][i % len(FILLS[tone])]
-            title = f"{name} · plot {i + 1}\n{TONE_LABEL[tone]}" + (f"\n{note}" if note else "")
+            title = t("{crop} · plot {n}", crop=name, n=i + 1) + f"\n{t(TONE_LABEL[tone])}" + (f"\n{note}" if note else "")
             parts.append(
                 f'<g class="sf-plot"><title>{esc(title)}</title>'
                 f'<polygon points="{points}" fill="{fill}" stroke="rgba(12,51,36,.18)" stroke-width="1.2" stroke-linejoin="round"/>'
@@ -133,7 +149,7 @@ def render_map(zones, selected):
     parts.append('<ellipse cx="592" cy="349" rx="86" ry="46" fill="#C9D9B0"/>')
     parts.append('<ellipse cx="590" cy="346" rx="80" ry="41" fill="url(#sfPond)"/>')
     parts.append('<path d="M548 334 C566 326 592 328 612 334" stroke="#D5EEF6" stroke-opacity=".55" stroke-width="2" fill="none" stroke-linecap="round"/>')
-    parts.append('<g><title>Farmhouse</title><rect x="418" y="296" width="58" height="38" rx="3" fill="#E9E1CF" stroke="#CFC3A6"/>'
+    parts.append(f'<g><title>{esc(t("Farmhouse"))}</title><rect x="418" y="296" width="58" height="38" rx="3" fill="#E9E1CF" stroke="#CFC3A6"/>'
                  '<rect x="414" y="292" width="66" height="23" rx="3" fill="#8E9EA3"/>'
                  '<rect x="414" y="313" width="66" height="23" rx="3" fill="#7D8E93"/>'
                  '<path d="M414 314H480" stroke="#62737A" stroke-width="2"/></g>')
@@ -151,7 +167,8 @@ def render_map(zones, selected):
     for crop, geo in ZONES.items():
         zone = zones.get(crop, {"tone": "good"})
         x, y = geo["tag"]
-        parts.append(_tag(x, y, CROP_NAMES.get(crop, crop.title()), TONE_LABEL[zone["tone"]], zone["tone"], crop == selected))
+        parts.append(_tag(x, y, crop_name(CROP_NAMES.get(crop, crop.title())), t(TONE_LABEL[zone["tone"]]),
+                          zone["tone"], crop == selected))
 
     # compass
     parts.append('<g transform="translate(694,300)" aria-hidden="true"><circle r="15" fill="#FFFFFF" fill-opacity=".9"/>'
@@ -169,9 +186,9 @@ def render_map(zones, selected):
 
 def legend():
     items = "".join(
-        f'<span><i style="background:{SWATCH[t]}"></i>{TONE_LABEL[t]}</span>' for t in ("good", "warn", "crit")
+        f'<span><i style="background:{SWATCH[k]}"></i>{esc(t(TONE_LABEL[k]))}</span>' for k in ("good", "warn", "crit")
     )
     return (
         f'<div class="sf-legend">{items}'
-        '<span style="margin-left:auto;color:var(--sf-ink-3)">Outlined zone = your selected crop</span></div>'
+        f'<span style="margin-left:auto;color:var(--sf-ink-3)">{esc(t("Outlined zone = your selected crop"))}</span></div>'
     )

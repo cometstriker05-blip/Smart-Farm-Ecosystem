@@ -8,6 +8,7 @@ import farm_core
 from ui import components as c
 from ui import state
 from ui.farm_map import SWATCH, legend, render_map
+from ui.i18n import crop_name, join, t
 from ui.icons import icon
 from ui.labels import (ALERTS, CROP_NAMES, LANGUAGES, METRICS, TONE_LABEL, alerts_tone,
                        esc, fmt_clock, fmt_day, fmt_metric, fmt_num, greeting)
@@ -20,29 +21,29 @@ HAS_POSTER = os.path.exists(os.path.join(STATIC_DIR, "hero-poster.jpg"))
 
 def metric_status(key, value, crop):
     profile = RULES["crops"][crop]
-    name = CROP_NAMES.get(crop, crop).lower()
+    name = crop_name(CROP_NAMES.get(crop, crop), lower=True)
     if key == "soil_moisture":
         low, high = profile["moisture_low"], profile["moisture_high"]
         if value < low:
-            return c.chip(f"Dry for {name} · below {low}%", "warn")
+            return c.chip(t("Dry for {crop} · below {low}%", crop=name, low=low), "warn")
         if value > high:
-            return c.chip(f"Too wet for {name} · above {high}%", "warn")
-        return c.chip(f"Ideal for {name} · {low}–{high}%", "good")
+            return c.chip(t("Too wet for {crop} · above {high}%", crop=name, high=high), "warn")
+        return c.chip(t("Ideal for {crop} · {low}–{high}%", crop=name, low=low, high=high), "good")
     if key == "temperature":
         limit = profile["heat_max"]
         if value > limit:
-            return c.chip(f"Heat stress · above {limit}°C", "crit")
-        return c.chip(f"Under {name}'s {limit}°C limit", "good")
+            return c.chip(t("Heat stress · above {limit}°C", limit=limit), "crit")
+        return c.chip(t("Under {crop}'s {limit}°C limit", crop=name, limit=limit), "good")
     if key == "humidity":
         limit = RULES["disease_humidity"]
         if value > limit:
-            return c.chip(f"Very humid · above {limit}%", "warn")
-        return c.chip(f"Normal · up to {limit}%", "good")
+            return c.chip(t("Very humid · above {limit}%", limit=limit), "warn")
+        return c.chip(t("Normal · up to {limit}%", limit=limit), "good")
     if value >= RULES["flood_rain_mm"]:
-        return c.chip("Heavy rain due · next 24 h", "warn", "cloud_rain")
+        return c.chip(t("Heavy rain due · next 24 h"), "warn", "cloud_rain")
     if value >= RULES["rain_delay_mm"]:
-        return c.chip("Rain due · next 24 h", "info", "cloud_rain")
-    return c.chip("Little or no rain · 24 h", "neutral", "sun")
+        return c.chip(t("Rain due · next 24 h"), "info", "cloud_rain")
+    return c.chip(t("Little or no rain · 24 h"), "neutral", "sun")
 
 
 def kpi_row(reading, history, crop):
@@ -52,14 +53,15 @@ def kpi_row(reading, history, crop):
         if len(series) >= 2:
             delta = series[-1] - series[-2]
             if round(delta, meta["decimals"]) == 0:
-                delta_text = "No change"
+                delta_text = t("No change")
             else:
                 arrow = "▲" if delta > 0 else "▼"
-                delta_text = f"{arrow} {fmt_num(abs(delta), meta['decimals'])} since last"
+                delta_text = t("{arrow} {value} since last", arrow=arrow,
+                               value=fmt_num(abs(delta), meta["decimals"]))
         else:
-            delta_text = "First reading"
+            delta_text = t("First reading")
         tiles.append(c.kpi_tile(
-            meta["label"], meta["icon"], fmt_metric(key, reading[key]), meta["unit"],
+            t(meta["label"]), meta["icon"], fmt_metric(key, reading[key]), meta["unit"],
             delta_text, metric_status(key, reading[key], crop), c.sparkline(series),
         ))
     return '<div class="sf-kpis">' + "".join(tiles) + "</div>"
@@ -67,19 +69,23 @@ def kpi_row(reading, history, crop):
 
 def hero(zones, crop, taken_at):
     moment = state.now()
-    name = CROP_NAMES.get(crop, crop)
+    name = crop_name(CROP_NAMES.get(crop, crop))
+    lower = crop_name(CROP_NAMES.get(crop, crop), lower=True)
     mine = zones[crop]
-    others = [CROP_NAMES[k] for k, z in zones.items() if k != crop and z["tone"] != "good"]
+    others = [crop_name(CROP_NAMES[k]) for k, z in zones.items() if k != crop and z["tone"] != "good"]
     if mine["tone"] == "good":
-        sentence = f"Your <strong>{esc(name.lower())}</strong> zone is inside all of its limits."
+        sentence = t("Your <strong>{crop}</strong> zone is inside all of its limits.", crop=esc(lower))
         if others:
-            sentence += f" {esc(' and '.join(others))} {'needs' if len(others) == 1 else 'need'} attention."
+            template = "{crops} needs attention." if len(others) == 1 else "{crops} need attention."
+            sentence += " " + t(template, crops=esc(join(others)))
         else:
-            sentence += " Every crop zone looks healthy right now."
+            sentence += " " + t("Every crop zone looks healthy right now.")
     else:
-        titles = [ALERTS[code]["title"].lower() for code in mine["alerts"]]
-        sentence = (f"Your <strong>{esc(name.lower())}</strong> zone needs attention: "
-                    f"{esc(', '.join(titles))}.")
+        titles = [t(ALERTS[code]["title"]) for code in mine["alerts"]]
+        if c.lang_is_en():
+            titles = [x.lower() for x in titles]
+        sentence = t("Your <strong>{crop}</strong> zone needs attention: {problems}.",
+                     crop=esc(lower), problems=esc(", ".join(titles)))
 
     with st.container(key="hero"):
         if HAS_VIDEO:
@@ -94,11 +100,11 @@ def hero(zones, crop, taken_at):
         left, right = st.columns([3, 1.1], vertical_alignment="top")
         with left:
             c.render(
-                f'<div class="sf-hero-eyebrow">{esc(fmt_day(moment))} · {esc(name)} field</div>'
+                f'<div class="sf-hero-eyebrow">{esc(t("{day} · {crop} field", day=fmt_day(moment), crop=name))}</div>'
                 f'<div class="sf-hero-title" role="heading" aria-level="1">{esc(greeting(moment))}</div>'
                 f'<div class="sf-hero-text">{sentence}</div>'
             )
-            st.button("Take a new reading", key="hero_reading", type="primary",
+            st.button(t("Take a new reading"), key="hero_reading", type="primary",
                       icon=":material/refresh:")
         with right:
             c.render('<div class="sf-hero-side">'
@@ -106,31 +112,32 @@ def hero(zones, crop, taken_at):
 
 
 def advisory(latest, zones, crop, lang):
-    name = CROP_NAMES.get(crop, crop)
+    name = crop_name(CROP_NAMES.get(crop, crop), lower=True)
     items = []
     codes = latest.get("alerts") or ["OK"]
     for code, message in zip(codes, latest.get("messages") or []):
         meta = ALERTS.get(code, ALERTS["OK"])
         items.append(
             f'<div class="sf-adv {meta["tone"]}"><div class="sf-adv-icon">{icon(meta["icon"], 18)}</div>'
-            f'<div><div class="sf-adv-title">{esc(meta["title"])}</div>'
+            f'<div><div class="sf-adv-title">{esc(t(meta["title"]))}</div>'
             f'<div class="sf-adv-body">{esc(message)}</div></div></div>'
         )
     rows = []
     for key, zone in zones.items():
         tone = zone["tone"]
-        detail = ", ".join(ALERTS[a]["title"] for a in zone["alerts"]) or "Within limits"
-        marker = " · selected" if key == crop else ""
+        detail = ", ".join(t(ALERTS[a]["title"]) for a in zone["alerts"]) or t("Within limits")
+        marker = " · " + t("selected") if key == crop else ""
         rows.append(
             '<div class="sf-zone"><div class="sf-zone-name">'
             f'<span class="sf-zone-sw" style="background:{SWATCH[tone]}"></span>'
-            f'<div>{esc(CROP_NAMES.get(key, key))}<div class="sf-zone-sub">{esc(detail)}{esc(marker)}</div></div></div>'
-            f"{c.chip(TONE_LABEL[tone], tone)}</div>"
+            f'<div>{esc(crop_name(CROP_NAMES.get(key, key)))}<div class="sf-zone-sub">{esc(detail)}{esc(marker)}</div></div></div>'
+            f"{c.chip(t(TONE_LABEL[tone]), tone)}</div>"
         )
     return (
-        c.section("Today's advisory", f"For your {name.lower()} zone · {LANGUAGES.get(lang, lang)}", "sprout")
+        c.section(t("Today's advisory"),
+                  t("For your {crop} zone · {language}", crop=name, language=LANGUAGES.get(lang, lang)), "sprout")
         + '<div class="sf-list" style="margin-top:.9rem">' + "".join(items) + "</div>"
-        + '<div class="sf-mini-label">All crop zones</div>'
+        + f'<div class="sf-mini-label">{esc(t("All crop zones"))}</div>'
         + "".join(rows)
     )
 
@@ -142,8 +149,8 @@ def live_overview():
         latest = state.take_reading()
         history = state.history_frame(16)
     except farm_core.BackendError as exc:
-        c.render(c.error_card("Can't reach the field station",
-                              f"The dashboard couldn't get a sensor reading. Details: {exc}"))
+        c.render(c.error_card(t("Can't reach the field station"),
+                              t("The dashboard couldn't get a sensor reading. Details: {error}", error=exc)))
         return
     reading = latest["reading"]
     zones = farm_core.evaluate_zones(reading, lang)
@@ -158,9 +165,9 @@ def live_overview():
     map_col, side_col = st.columns([1.7, 1], gap="medium")
     with map_col:
         with st.container(key="card_map"):
-            stamp = c.chip(f"Reading at {fmt_clock(state.local(latest['taken_at']))}", "neutral", "clock")
-            c.render(c.section("Field overview",
-                               "Each crop zone is checked against its own limits using the latest reading.",
+            stamp = c.chip(t("Reading at {time}", time=fmt_clock(state.local(latest["taken_at"]))), "neutral", "clock")
+            c.render(c.section(t("Field overview"),
+                               t("Each crop zone is checked against its own limits using the latest reading."),
                                "map", right=stamp))
             c.render(render_map(zones, crop) + legend())
     with side_col:

@@ -7,6 +7,9 @@ word across pages.
 import datetime as dt
 import html
 
+from . import i18n
+from .i18n import t
+
 CROP_NAMES = {"tomato": "Tomato", "rice": "Rice", "groundnut": "Groundnut"}
 
 LANGUAGES = {"en": "English", "ta": "தமிழ் · Tamil", "hi": "हिन्दी · Hindi"}
@@ -99,36 +102,41 @@ def fmt_metric(key, value):
 def greeting(now):
     hour = now.hour
     if 5 <= hour < 12:
-        return "Good morning"
+        return t("Good morning")
     if 12 <= hour < 17:
-        return "Good afternoon"
-    return "Good evening"
+        return t("Good afternoon")
+    return t("Good evening")
 
 
 def fmt_clock(moment):
-    """'6:42 pm'."""
-    return moment.strftime("%I:%M %p").lstrip("0").lower()
+    """'6:42 pm' (24-hour in Tamil and Hindi)."""
+    return i18n.clock(moment)
 
 
 def fmt_day(moment):
-    """'Tuesday, 8 December'."""
-    return f"{moment.strftime('%A')}, {moment.day} {moment.strftime('%B')}"
+    """'Tuesday, 8 December' in the visitor's language."""
+    return f"{i18n.weekday(moment)}, {moment.day} {i18n.month(moment)}"
 
 
 def time_ago(moment, now):
     seconds = max(0, (now - moment).total_seconds())
     if seconds < 45:
-        return "just now"
+        return t("just now")
     minutes = seconds / 60
     if minutes < 60:
-        return f"{int(round(minutes))} min ago"
+        return t("{n} min ago", n=int(round(minutes)))
     hours = minutes / 60
     if hours < 24:
-        return f"{int(round(hours))} h ago"
+        return t("{n} h ago", n=int(round(hours)))
     days = hours / 24
     if days < 7:
-        return f"{int(round(days))} d ago"
-    return f"{moment.day} {moment.strftime('%b')}"
+        return t("{n} d ago", n=int(round(days)))
+    return f"{moment.day} {i18n.month(moment, short=True)}"
+
+
+def risk_title(name):
+    """'Heat Risk' -> 'Heat risk', translated."""
+    return t(name[:1].upper() + name[1:].lower())
 
 
 def parse_ts(value):
